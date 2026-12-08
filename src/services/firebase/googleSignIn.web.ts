@@ -12,11 +12,31 @@
 import {
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
   browserPopupRedirectResolver,
   type User as FirebaseUser,
 } from 'firebase/auth';
 import i18n from '../../i18n';
 import { auth } from './config';
+
+/**
+ * Czy aplikacja działa jako zainstalowana PWA (tryb standalone).
+ *
+ * To rozróżnienie decyduje o metodzie logowania. W PWA na iOS popup NIE DZIAŁA:
+ * okno otwiera się w osobnej aplikacji Safari, więc nie ma relacji
+ * window.opener i uzgodnienie przez postMessage, na którym stoi Firebase, nigdy
+ * się nie kończy. Objaw: widać wybór konta, a aplikacja zostaje na białym
+ * ekranie w nieskończoność.
+ *
+ * `navigator.standalone` to wariant iOS-owy, `display-mode: standalone`
+ * standardowy.
+ */
+function isStandalonePWA(): boolean {
+  if (typeof window === 'undefined') return false;
+  const iosStandalone = (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+  const displayMode = window.matchMedia?.('(display-mode: standalone)')?.matches === true;
+  return iosStandalone || displayMode;
+}
 
 export async function googleSignIn(): Promise<FirebaseUser> {
   const provider = new GoogleAuthProvider();
@@ -24,12 +44,20 @@ export async function googleSignIn(): Promise<FirebaseUser> {
   // kilku kontach — a listy zakupów bywają współdzielone rodzinnie.
   provider.setCustomParameters({ prompt: 'select_account' });
 
+  // Resolver MUSI być podany jawnie w obu ścieżkach. config.ts tworzy instancję
+  // przez initializeAuth (żeby ustawić persistence per platforma), a
+  // initializeAuth — w odróżnieniu od getAuth() — nie dołącza obsługi popupów
+  // ani przekierowań. Bez trzeciego argumentu leci auth/argument-error, co nie
+  // mówi nic o prawdziwej przyczynie.
+  if (isStandalonePWA()) {
+    // Przekierowanie opuszcza stronę i nigdy nie wraca do tego miejsca —
+    // sygnatura signInWithRedirect to Promise<never>. Zalogowanego użytkownika
+    // odbiera po powrocie completePendingRedirect() przy starcie aplikacji,
+    // a onAuthChanged i tak utworzy profil, jeśli go jeszcze nie ma.
+    return signInWithRedirect(auth, provider, browserPopupRedirectResolver);
+  }
+
   try {
-    // Resolver MUSI być podany jawnie. config.ts tworzy instancję przez
-    // initializeAuth (żeby ustawić persistence per platforma), a initializeAuth
-    // — w odróżnieniu od getAuth() — nie dołącza obsługi popupów i redirectów.
-    // Bez tego trzeciego argumentu signInWithPopup rzuca auth/argument-error,
-    // co nie mówi nic o prawdziwej przyczynie.
     const result = await signInWithPopup(auth, provider, browserPopupRedirectResolver);
     return result.user;
   } catch (err: unknown) {

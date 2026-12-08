@@ -10,7 +10,7 @@
 //     nasłuch realtime i odświeżanie tokenów.
 //
 // Podbij CACHE_VERSION, gdy zmieni się strategia — stare cache zostaną usunięte.
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 const CACHE = `zing-${CACHE_VERSION}`;
 const APP_SHELL = '/index.html';
 
@@ -42,6 +42,13 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   // Cokolwiek poza naszym originem (Firebase, Google, AdSense) — nie ruszamy.
   if (url.origin !== self.location.origin) return;
+
+  // /__/ to handler Firebase Auth, przepuszczany przez nasz nginx (patrz
+  // nginx.conf), więc formalnie leży na naszym originie. Nie wolno go dotykać:
+  // to ścieżka logowania przez przekierowanie, a gałąź nawigacyjna poniżej
+  // zapisałaby jego HTML jako powłokę aplikacji i od tego momentu apka
+  // otwierałaby się stroną logowania Firebase.
+  if (url.pathname.startsWith('/__/')) return;
 
   // Nawigacja: network-first, offline → powłoka z cache.
   if (request.mode === 'navigate') {

@@ -9,6 +9,7 @@ import { ThemeProvider } from './src/contexts/ThemeContext';
 import { RootNavigator } from './src/navigation';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { usePixelPopFonts } from './src/fonts';
+import { completePendingRedirect } from './src/services/firebase/redirectSignIn';
 
 let sentryInitError: string | null = null;
 let SentryWrap: ((fn: () => React.ReactElement) => () => React.ReactElement) | null = null;
@@ -28,6 +29,9 @@ function AppInner() {
   const fontsLoaded = usePixelPopFonts();
 
   useEffect(() => {
+    // Powrót z logowania Google przez przekierowanie (PWA na iOS). Natywnie
+    // i w zwykłej przeglądarce to no-op albo brak oczekującego wyniku.
+    void completePendingRedirect();
     try {
       const { recordEvent } = require('expo-insights');
       recordEvent('app_open');
