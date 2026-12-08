@@ -146,7 +146,22 @@ export function onAuthChanged(callback: (user: User | null) => void): Unsubscrib
       callback(null);
       return;
     }
-    const profile = await fetchUserProfile(firebaseUser.uid);
-    callback(profile);
+    try {
+      // Celowo getOrCreateProfile, nie fetchUserProfile. Przy PIERWSZYM
+      // logowaniu — a przez Google/Apple zawsze, bo nie ma tam kroku
+      // rejestracji — stan Firebase Auth zmienia się ZANIM powstanie dokument
+      // w Firestore. fetchUserProfile zwracał wtedy null, co useAuth
+      // interpretował jako isAuthenticated: false, czyli "niezalogowany" dla
+      // w pełni zalogowanego użytkownika. Apka przeskakiwała na ekran
+      // logowania w środku procesu.
+      //
+      // Tworzenie profilu tutaj domyka też przypadek konta, któremu dokument
+      // zniknął, oraz sytuację, gdy createUserProfile padło po drodze.
+      const profile = await getOrCreateProfile(firebaseUser, firebaseUser.displayName ?? '');
+      callback(profile);
+    } catch (err) {
+      console.error('[auth] nie udało się pobrać ani utworzyć profilu:', err);
+      callback(null);
+    }
   });
 }
